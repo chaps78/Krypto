@@ -315,7 +315,7 @@ def kpi(request):
     return render(request, "dashboard/kpi.html", contexte)
 
 
-SYMBOLE_VALIDE = re.compile(r"^[A-Z0-9]{2,20}$")
+SYMBOLE_VALIDE = re.compile(r"^[A-Za-z0-9_]{2,40}$")  # ex. PEPEEUR_N91, EURUSDT_seb
 
 
 def courbes_wallet_par_prix(lignes):
