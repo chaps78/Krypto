@@ -6,6 +6,7 @@ from dashboard import views
 
 urlpatterns = [
     path("", views.kpi, name="kpi"),
+    path("kpi/wallet-prix/", views.wallet_par_prix, name="wallet_par_prix"),
     path("grille/", views.grille, name="grille"),
     path("logs/", views.logs, name="logs"),
     path("grille/reduire-bets/", views.reduire_bets, name="reduire_bets"),

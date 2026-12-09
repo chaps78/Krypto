@@ -1,11 +1,13 @@
 """Pages du front : KPI (gain du mois et ordres ouverts), grille, journal (wallet, réinjections) et logs du bot."""
 import calendar
 import logging
+import re
 from datetime import datetime, timezone
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -311,6 +313,44 @@ def kpi(request):
     contexte["hors_grille_graphes"] = [h.get("graphe") for h in contexte["hors_grille"]]
     contexte["erreur"] = " · ".join(erreurs) or None
     return render(request, "dashboard/kpi.html", contexte)
+
+
+SYMBOLE_VALIDE = re.compile(r"^[A-Z0-9]{2,20}$")
+
+
+def courbes_wallet_par_prix(lignes):
+    """Une courbe par prix d'exécution d'ordre LIMIT, s'il a été exécuté au moins deux fois.
+
+    Points : (date, valeur du wallet du journal, sens), du plus ancien au plus récent.
+    Les ordres au marché et les lignes sans valeur de wallet sont ignorés.
+    """
+    par_prix = {}
+    for l in lignes:
+        if l.get("type_ordre") != "LIMIT" or l.get("prix_execution") is None or l.get("valeur_wallet") is None:
+            continue
+        cle = float(f"{l['prix_execution']:.12g}")  # même prix limite, sans bruit de flottant
+        par_prix.setdefault(cle, []).append({"date": l["date"], "valeur": l["valeur_wallet"], "sens": l["sens"]})
+    courbes = []
+    for prix, points in par_prix.items():
+        if len(points) < 2:
+            continue
+        points.sort(key=lambda p: p["date"])
+        courbes.append({"prix": prix, "prix_txt": prix_txt(prix), "points": points})
+    courbes.sort(key=lambda c: c["prix"], reverse=True)
+    return courbes
+
+
+@login_required
+def wallet_par_prix(request):
+    """JSON du graphique « valeur du wallet par prix exécuté » (page KPI), chargé au clic sur le bouton."""
+    symbol = request.GET.get("symbol", "")
+    if not SYMBOLE_VALIDE.match(symbol):
+        return JsonResponse({"erreur": "symbole invalide"}, status=400)
+    try:
+        lignes = api_client.get(f"/strategies/{symbol}/journal-wallet", limit=5000)
+    except api_client.ApiError as e:
+        return JsonResponse({"erreur": str(e)}, status=502)
+    return JsonResponse({"symbol": symbol, "nb_lignes": len(lignes), "courbes": courbes_wallet_par_prix(lignes)})
 
 
 FRAIS_BROKER = 0.00075  # 0,075 % de frais Binance, payés sur l'achat ET sur la vente

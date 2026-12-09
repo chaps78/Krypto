@@ -8,11 +8,13 @@
   <style>
     :root { --bg:#f6f7f9; --card:#fff; --txt:#1d2330; --muted:#6b7385; --line:#e3e6ec;
             --buy:#1a7f4b; --sell:#b42318; --accent:#2f5bd3; --warn:#fff4e5; --warn-txt:#8a4b00;
-            --achat:#2a78d6; --vente:#eb6834; --palier:#c3c8d2; }
+            --achat:#2a78d6; --vente:#eb6834; --palier:#c3c8d2;
+            --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#ec4647; }
     @media (prefers-color-scheme: dark) {
       :root { --bg:#14171d; --card:#1c2029; --txt:#e6e9ef; --muted:#9aa3b5; --line:#2c3240;
               --buy:#4cc38a; --sell:#f97066; --accent:#7b9cff; --warn:#3a2a12; --warn-txt:#ffd08a;
-              --achat:#3987e5; --vente:#d95926; --palier:#3d4454; }
+              --achat:#3987e5; --vente:#d95926; --palier:#3d4454;
+              --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263; }
     }
     * { box-sizing: border-box; }
     body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--txt); }
@@ -112,6 +114,12 @@
     .zoom button { font:inherit; font-size:.82rem; padding:.2rem .6rem; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--muted); cursor:pointer; }
     .zoom button.actif { color:var(--txt); border-color:var(--muted); font-weight:600; }
     .graphe { width:100%; }
+    .legende-prix label { display:inline-flex; flex-direction:row; align-items:center; gap:.35rem; cursor:pointer; color:var(--txt); font-variant-numeric:tabular-nums; }
+    .legende-prix label.eteint { color:var(--muted); }
+    .legende-prix input { margin:0; }
+    .legende-prix i { width:1rem !important; height:.2rem !important; border-radius:2px; background:var(--line); }
+    .graphe .courbe { fill:none; stroke-width:2; stroke-linejoin:round; }
+    .graphe .point { stroke:var(--card); stroke-width:2; }
     .graphe svg { display:block; overflow:visible; }
     .graphe .barre { fill:var(--palier); } .graphe .barre.achat { fill:var(--achat); } .graphe .barre.vente { fill:var(--vente); }
     .graphe .quadrillage { stroke:var(--line); stroke-width:1; } .graphe .axe { stroke:var(--muted); stroke-width:1; }

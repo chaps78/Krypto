@@ -189,6 +189,184 @@
 })();
 </script>{% endif %}
 
+{% for s in strategies %}
+<section class="carte graphe-grille wallet-prix" data-symbol="{{ s.symbol }}" data-devise="{{ s.devise2 }}">
+  <div class="entete-gains">
+    <h2>Valeur du wallet par prix exécuté <span class="muted">· {{ s.symbol }}</span></h2>
+    <button type="button" class="bouton secondaire basculer" style="margin-left:auto">Afficher le graphique</button>
+  </div>
+  <div class="contenu" hidden>
+    <div class="legende legende-prix" style="margin-bottom:.5rem"></div>
+    <div class="graphe"></div>
+    <div class="bulle" hidden></div>
+    <div class="legende" style="margin-top:.3rem">
+      <span><svg width="10" height="10"><circle cx="5" cy="5" r="4" fill="var(--muted)"/></svg>achat</span>
+      <span><svg width="10" height="10"><path d="M5,1L9.5,9H.5Z" fill="var(--muted)"/></svg>vente</span>
+    </div>
+    <p class="muted info" style="margin:.4rem 0 0"></p>
+  </div>
+</section>
+{% endfor %}
+{% if strategies %}
+<script>
+(function () {
+  const NS = "http://www.w3.org/2000/svg", MAX = 8;
+  const eur = x => x.toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const deux = n => String(n).padStart(2, "0");
+  function el(nom, attrs, parent) {
+    const e = document.createElementNS(NS, nom);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function pasRond(ecart, n) {
+    const brut = ecart / n || 1, p = Math.pow(10, Math.floor(Math.log10(brut)));
+    return [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= brut);
+  }
+  function dateTxt(t, avecHeure) {
+    const d = new Date(t);
+    return deux(d.getDate()) + "/" + deux(d.getMonth() + 1) + (avecHeure ? " " + deux(d.getHours()) + ":" + deux(d.getMinutes()) : "");
+  }
+
+  function carte(section) {
+    const symbol = section.dataset.symbol, devise = section.dataset.devise || "";
+    const bouton = section.querySelector(".basculer"), contenu = section.querySelector(".contenu");
+    const legende = section.querySelector(".legende-prix"), zone = section.querySelector(".graphe");
+    const bulle = section.querySelector(".bulle"), info = section.querySelector(".info");
+    const cleOuvert = "wp-ouvert-" + symbol, cleChoix = "wp-choix-" + symbol;
+    let courbes = null, slots = new Map();  // prix -> n° de couleur (1..8), stable tant que la courbe est affichée
+
+    function sauverChoix() { sessionStorage.setItem(cleChoix, JSON.stringify([...slots])); }
+    function slotLibre() { for (let i = 1; i <= MAX; i++) if (![...slots.values()].includes(i)) return i; return null; }
+
+    function initialiserChoix() {
+      const connus = new Set(courbes.map(c => c.prix));
+      try { slots = new Map(JSON.parse(sessionStorage.getItem(cleChoix) || "[]").filter(([p]) => connus.has(p))); }
+      catch (e) { slots = new Map(); }
+      if (!slots.size)  // par défaut : les prix les plus souvent exécutés, couleurs dans l'ordre des prix décroissants
+        [...courbes].sort((a, b) => b.points.length - a.points.length).slice(0, MAX)
+          .sort((a, b) => b.prix - a.prix).forEach((c, i) => slots.set(c.prix, i + 1));
+    }
+
+    function dessinerLegende() {
+      legende.innerHTML = "";
+      const plein = slots.size >= MAX;
+      courbes.forEach(c => {
+        const actif = slots.has(c.prix), lab = document.createElement("label");
+        if (!actif) lab.className = "eteint";
+        const cb = document.createElement("input");
+        cb.type = "checkbox"; cb.checked = actif; cb.disabled = !actif && plein;
+        if (cb.disabled) lab.title = `${MAX} courbes au plus : décocher un prix pour en afficher un autre`;
+        cb.addEventListener("change", () => {
+          if (cb.checked) { const s = slotLibre(); if (s) slots.set(c.prix, s); } else slots.delete(c.prix);
+          sauverChoix(); dessinerLegende(); dessiner();
+        });
+        const pastille = document.createElement("i");
+        if (actif) pastille.style.background = `var(--s${slots.get(c.prix)})`;
+        lab.append(cb, pastille, `${c.prix_txt} `, Object.assign(document.createElement("span"),
+                   {className: "muted", textContent: `(${c.points.length})`}));
+        legende.appendChild(lab);
+      });
+    }
+
+    function dessiner() {
+      zone.innerHTML = ""; bulle.hidden = true;
+      const vues = courbes.filter(c => slots.has(c.prix)).map(c => ({...c, couleur: `var(--s${slots.get(c.prix)})`,
+        pts: c.points.map(p => ({...p, t: Date.parse(p.date)}))}));
+      if (!vues.length) { zone.innerHTML = '<p class="muted">Cocher au moins un prix.</p>'; return; }
+      const tous = vues.flatMap(c => c.pts);
+      let t0 = Math.min(...tous.map(p => p.t)), t1 = Math.max(...tous.map(p => p.t));
+      if (t0 === t1) { t0 -= 3600e3; t1 += 3600e3; }
+      let bas = Math.min(...tous.map(p => p.valeur)), haut = Math.max(...tous.map(p => p.valeur));
+      if (bas === haut) { bas -= 1; haut += 1; }
+      const pas = pasRond(haut - bas, 4);
+      bas = Math.floor(bas / pas) * pas; haut = Math.ceil(haut / pas) * pas;
+      const L = zone.clientWidth, H = 300, m = {h: 12, d: 16, b: 28, g: 64};
+      const x = t => m.g + (t - t0) / (t1 - t0) * (L - m.g - m.d);
+      const y = v => m.h + (H - m.h - m.b) - (v - bas) / (haut - bas) * (H - m.h - m.b);
+      const svg = el("svg", {width: L, height: H, role: "img",
+                             "aria-label": `Valeur du wallet ${symbol} à chaque exécution, une courbe par prix`}, zone);
+      for (let v = bas; v <= haut + 1e-9; v += pas) {
+        el("line", {x1: m.g, x2: L - m.d, y1: y(v), y2: y(v), class: "quadrillage"}, svg);
+        el("text", {x: m.g - 6, y: y(v) + 4, "text-anchor": "end", class: "graduation"}, svg).textContent =
+          v.toLocaleString("fr-FR", {maximumFractionDigits: 2});
+      }
+      const n = Math.max(2, Math.min(7, Math.floor((L - m.g - m.d) / 90))), heure = t1 - t0 < 3 * 86400e3;
+      for (let i = 0; i <= n; i++) {
+        const t = t0 + (t1 - t0) * i / n;
+        el("text", {x: x(t), y: H - m.b + 16, "text-anchor": i === 0 ? "start" : i === n ? "end" : "middle",
+                    class: "graduation"}, svg).textContent = dateTxt(t, heure);
+      }
+      const groupes = vues.map(c => {
+        const g = el("g", {}, svg);
+        el("path", {class: "courbe", stroke: c.couleur,
+                    d: c.pts.map((p, i) => (i ? "L" : "M") + x(p.t) + "," + y(p.valeur)).join("")}, g);
+        c.pts.forEach(p => {
+          const px = x(p.t), py = y(p.valeur);
+          if (p.sens === "SELL") el("path", {class: "point", fill: c.couleur, d: `M${px},${py - 5.5}L${px + 5},${py + 3.5}H${px - 5}Z`}, g);
+          else el("circle", {class: "point", fill: c.couleur, cx: px, cy: py, r: 4}, g);
+        });
+        return g;
+      });
+      // Survol : le point le plus proche (rayon 24 px) ; sa courbe passe devant, les autres s'estompent
+      const cible = el("rect", {x: m.g, y: 0, width: L - m.g - m.d, height: H - m.b, fill: "transparent"}, svg);
+      cible.addEventListener("mousemove", ev => {
+        const r = svg.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+        let best = null, dmin = 24 * 24;
+        vues.forEach((c, k) => c.pts.forEach((p, i) => {
+          const d = (x(p.t) - mx) ** 2 + (y(p.valeur) - my) ** 2;
+          if (d < dmin) { dmin = d; best = {c, k, p, i}; }
+        }));
+        groupes.forEach((g, k) => g.setAttribute("opacity", !best || k === best.k ? 1 : .2));
+        if (!best) { bulle.hidden = true; return; }
+        const {c, p, i} = best, prec = c.pts[i - 1];
+        const lignes = [`<strong>Prix ${c.prix_txt} ${devise}</strong>`,
+                        `${dateTxt(p.t, true)} · ${p.sens === "SELL" ? "vente" : "achat"}`,
+                        `Valeur wallet : ${eur(p.valeur)} ${devise}`];
+        if (prec) { const dv = p.valeur - prec.valeur;
+          lignes.push(`Depuis le passage précédent : ${dv >= 0 ? "+" : "−"}${eur(Math.abs(dv))} ${devise}`); }
+        lignes.push(`Passage ${i + 1}/${c.pts.length}`);
+        bulle.innerHTML = lignes.join("<br>");
+        bulle.hidden = false;
+        const max = zone.clientWidth - bulle.offsetWidth, px = x(p.t);
+        bulle.style.left = zone.offsetLeft + Math.max(0, Math.min(max, px + 14)) + "px";
+        bulle.style.top = zone.offsetTop + Math.max(0, y(p.valeur) - bulle.offsetHeight - 10) + "px";
+      });
+      cible.addEventListener("mouseleave", () => { bulle.hidden = true; groupes.forEach(g => g.setAttribute("opacity", 1)); });
+    }
+
+    function afficher() {
+      if (courbes) { dessiner(); return; }
+      zone.innerHTML = '<p class="muted">Chargement…</p>';
+      fetch("{% url 'wallet_par_prix' %}?symbol=" + encodeURIComponent(symbol), {credentials: "same-origin"})
+        .then(r => r.json().then(d => { if (!r.ok) throw new Error(d.erreur || r.status); return d; }))
+        .then(d => {
+          courbes = d.courbes;
+          info.textContent = `Ordres limites uniquement, prix exécutés au moins deux fois (${courbes.length} prix), ` +
+            `sur les ${d.nb_lignes} dernières lignes du journal du wallet. Valeur du wallet = colonne « Valeur wallet » du journal. ` +
+            `${MAX} courbes au plus à la fois : cocher ou décocher les prix dans la légende.`;
+          if (!courbes.length) { legende.innerHTML = ""; zone.innerHTML = '<p class="muted">Aucun prix exécuté au moins deux fois.</p>'; return; }
+          initialiserChoix(); dessinerLegende(); dessiner();
+        })
+        .catch(e => { zone.innerHTML = '<p class="alerte">Graphique indisponible : ' + e.message + '</p>'; });
+    }
+
+    function basculer(ouvrir) {
+      contenu.hidden = !ouvrir;
+      bouton.textContent = ouvrir ? "Masquer le graphique" : "Afficher le graphique";
+      sessionStorage.setItem(cleOuvert, ouvrir ? "1" : "");
+      if (ouvrir) afficher();
+    }
+    bouton.addEventListener("click", () => basculer(contenu.hidden));
+    if (sessionStorage.getItem(cleOuvert)) basculer(true);  // reste ouvert après le rechargement des 60 s
+    let attente;
+    window.addEventListener("resize", () => { clearTimeout(attente); attente = setTimeout(() => { if (courbes && !contenu.hidden && courbes.length) dessiner(); }, 150); });
+  }
+  document.querySelectorAll(".wallet-prix").forEach(carte);
+})();
+</script>
+{% endif %}
+
 {% if wallets %}
 <section class="carte">
   <div class="entete-gains">
