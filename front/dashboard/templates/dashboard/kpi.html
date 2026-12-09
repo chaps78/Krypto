@@ -281,7 +281,7 @@
       if (bas === haut) { bas -= 1; haut += 1; }
       const pas = pasRond(haut - bas, 4);
       bas = Math.floor(bas / pas) * pas; haut = Math.ceil(haut / pas) * pas;
-      const L = zone.clientWidth, H = 300, m = {h: 12, d: 16, b: 28, g: 64};
+      const L = zone.clientWidth, H = 400, m = {h: 12, d: 16, b: 28, g: 64};
       const x = t => m.g + (t - t0) / (t1 - t0) * (L - m.g - m.d);
       const y = v => m.h + (H - m.h - m.b) - (v - bas) / (haut - bas) * (H - m.h - m.b);
       const svg = el("svg", {width: L, height: H, role: "img",
