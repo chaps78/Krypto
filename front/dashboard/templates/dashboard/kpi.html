@@ -1,17 +1,10 @@
 {% extends "dashboard/base.html" %}
-{% block head %}<script>
-  // Rechargement toutes les 60 s, reporté tant qu'une fenêtre de confirmation est ouverte
-  setTimeout(function recharger() {
-    if (document.querySelector("dialog[open]")) setTimeout(recharger, 5000); else location.reload();
-  }, 60000);
-</script>{% endblock %}
 {% block title %}KPI{% endblock %}
 {% block content %}
 <h1>KPI</h1>
 {% if bot %}
 <p class="muted">
   Dernier ordre enregistré par le bot : {{ bot.dernier_ordre|date:"d/m/Y H:i:s" }} (il y a {{ bot.depuis }})
-  · page actualisée toutes les 60 s
 </p>
 {% endif %}
 
